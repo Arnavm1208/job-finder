@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobFinder — AI Job Matching</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Loading dots */
+    @keyframes dot-bounce {
+      0%, 80%, 100% { transform: scale(0); opacity: 0.4; }
+      40%            { transform: scale(1); opacity: 1; }
+    }
+    .dot { animation: dot-bounce 1.4s infinite ease-in-out; }
+    .dot:nth-child(1) { animation-delay: -0.32s; }
+    .dot:nth-child(2) { animation-delay: -0.16s; }
+
+    /* Card entrance */
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(14px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .card-in { animation: rise 0.35s ease forwards; opacity: 0; }
+
+    /* Toast fade-out */
+    @keyframes fade-out { to { opacity: 0; transform: translateY(8px); } }
+    .toast-exit { animation: fade-out 0.3s ease forwards; }
+
+    /* Drop zone active */
+    .drop-active {
+      border-color: #6366f1 !important;
+      background-color: rgba(99,102,241,0.06) !important;
+    }
+
+    /* Range thumb */
+    input[type=range] {
+      -webkit-appearance: none;
+      height: 5px;
+      border-radius: 3px;
+      background: #334155;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 17px; height: 17px;
+      border-radius: 50%;
+      background: #6366f1;
+      border: 2px solid #1e293b;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    input[type=range]::-webkit-slider-thumb:hover { background: #818cf8; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+
+    pre { white-space: pre-wrap; word-break: break-word; }
+  </style>
+</head>
+<body class="h-full bg-slate-50 antialiased text-slate-900">
+
+<div class="flex h-screen overflow-hidden">
+
+  <!-- ═══════════════════════════════ SIDEBAR ═══════════════════════════════ -->
+  <aside class="w-[290px] flex-shrink-0 bg-slate-900 flex flex-col border-r border-slate-800/60">
+
+    <!-- Brand -->
+    <div class="px-5 py-5 border-b border-slate-800/60 flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center flex-shrink-0">
+        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745
+                   M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2-2v2m8 0H8m8 0a2 2 0 012 2v6
+                   a2 2 0 01-2 2H8a2 2 0 01-2-2V8a2 2 0 012-2"/>
+        </svg>
+      </div>
+      <div>
+        <p class="text-sm font-bold text-white leading-none">JobFinder</p>
+        <p class="text-[10px] text-slate-500 mt-0.5">AI-powered job matching</p>
+      </div>
+    </div>
+
+    <!-- Form -->
+    <div class="flex-1 overflow-y-auto px-5 py-6 space-y-5">
+
+      <!-- Drop zone -->
+      <div>
+        <p class="label-xs mb-2 text-slate-500">Resume</p>
+        <div id="dropZone"
+             class="border-2 border-dashed border-slate-700 rounded-xl p-4 text-center
+                    cursor-pointer transition-all hover:border-slate-500"
+             onclick="document.getElementById('fileInput').click()"
+             ondragover="onDragOver(event)"
+             ondragleave="onDragLeave(event)"
+             ondrop="onDrop(event)">
+          <input id="fileInput" type="file" class="sr-only"
+                 accept=".pdf,.docx,.txt" onchange="onFileChange(event)" />
+
+          <!-- default state -->
+          <div id="dropDefault">
+            <svg class="w-7 h-7 text-slate-600 mx-auto mb-2" fill="none"
+                 stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                    d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9
+                       M15 13l-3-3m0 0l-3 3m3-3v12"/>
+            </svg>
+            <p class="text-xs text-slate-400 font-medium">Click or drop resume</p>
+            <p class="text-[10px] text-slate-600 mt-0.5">PDF · DOCX · TXT</p>
+          </div>
+
+          <!-- selected state -->
+          <div id="dropSelected" class="hidden">
+            <svg class="w-6 h-6 text-indigo-400 mx-auto mb-1.5" fill="none"
+                 stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <p id="selName" class="text-xs text-indigo-300 font-medium truncate px-2"></p>
+            <p id="selMeta" class="text-[10px] text-slate-500 mt-0.5"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Name -->
+      <div>
+        <label class="label-xs mb-2 text-slate-500 block" for="nameInput">Your Name</label>
+        <input id="nameInput" type="text" placeholder="Jane Smith" autocomplete="name"
+               class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2
+                      text-sm text-white placeholder-slate-600
+                      focus:outline-none focus:ring-2 focus:ring-indigo-500
+                      focus:border-transparent transition-all" />
+      </div>
+
+      <!-- Location -->
+      <div>
+        <label class="label-xs mb-2 text-slate-500 block" for="locationSelect">Location</label>
+        <select id="locationSelect"
+                class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2
+                       text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500
+                       focus:border-transparent transition-all">
+          <option value="India">🇮🇳 India (All)</option>
+          <option value="Bangalore">Bangalore</option>
+          <option value="Mumbai">Mumbai</option>
+          <option value="Delhi">Delhi / NCR</option>
+          <option value="Hyderabad">Hyderabad</option>
+          <option value="Pune">Pune</option>
+          <option value="Chennai">Chennai</option>
+          <option value="Kolkata">Kolkata</option>
+          <option value="Remote India">Remote (India OK)</option>
+        </select>
+      </div>
+
+      <!-- Jobs slider -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="label-xs text-slate-500">Jobs to find</span>
+          <span id="jobsNum" class="text-sm font-bold text-white">5</span>
+        </div>
+        <input id="jobsSlider" type="range" min="1" max="10" value="5" class="w-full"
+               oninput="document.getElementById('jobsNum').textContent=this.value" />
+        <div class="flex justify-between text-[10px] text-slate-700 mt-1.5">
+          <span>1</span><span>5</span><span>10</span>
+        </div>
+      </div>
+
+      <!-- Submit -->
+      <button id="findBtn" onclick="startSearch()"
+              class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700
+                     text-white text-sm font-semibold rounded-xl transition-all
+                     disabled:opacity-40 disabled:cursor-not-allowed">
+        Find Jobs
+      </button>
+
+      <!-- Progress log -->
+      <div id="progressPanel" class="hidden">
+        <div class="h-px bg-slate-800 mb-4"></div>
+        <p class="label-xs text-slate-500 mb-3">Progress</p>
+        <div id="progressList" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
+      </div>
+    </div>
+
+    <!-- Quota indicator -->
+    <div id="quotaPanel" class="px-5 py-3 border-t border-slate-800/60">
+      <p class="label-xs text-slate-500 mb-1.5">DAILY QUOTA</p>
+      <div class="w-full bg-slate-800 rounded-full h-1.5 mb-1">
+        <div id="quotaBar" class="h-1.5 rounded-full bg-indigo-500 transition-all" style="width:0%"></div>
+      </div>
+      <p id="quotaText" class="text-[10px] text-slate-400">Loading...</p>
+    </div>
+
+    <!-- Footer -->
+    <div class="px-5 py-3 border-t border-slate-800/60">
+      <p class="text-[10px] text-slate-600">RemoteOK · Arbeitnow · HN Hiring · Jobicy · Remotive · Adzuna</p>
+    </div>
+  </aside>
+
+  <!-- ═══════════════════════════════ MAIN ═══════════════════════════════════ -->
+  <main class="flex-1 overflow-y-auto">
+
+    <!-- Idle -->
+    <div id="vIdle" class="h-full flex items-center justify-center px-10">
+      <div class="text-center max-w-sm">
+        <div class="w-16 h-16 bg-indigo-50 rounded-2xl flex items-center justify-center mx-auto mb-5">
+          <svg class="w-8 h-8 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+          </svg>
+        </div>
+        <h2 class="text-lg font-bold text-slate-700 mb-2">Find your next role</h2>
+        <p class="text-sm text-slate-400 leading-relaxed">
+          Upload your resume to discover matched jobs — each one comes with
+          a tailored resume and a cold email ready to send.
+        </p>
+        <div class="mt-6 flex flex-wrap gap-2 justify-center">
+          <span class="bg-white border border-slate-200 text-slate-500 text-xs px-3 py-1 rounded-full shadow-sm">Remote jobs</span>
+          <span class="bg-white border border-slate-200 text-slate-500 text-xs px-3 py-1 rounded-full shadow-sm">AI matching</span>
+          <span class="bg-white border border-slate-200 text-slate-500 text-xs px-3 py-1 rounded-full shadow-sm">Tailored resume</span>
+          <span class="bg-white border border-slate-200 text-slate-500 text-xs px-3 py-1 rounded-full shadow-sm">Cold email</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Loading -->
+    <div id="vLoading" class="hidden h-full flex items-center justify-center px-10">
+      <div class="text-center">
+        <div class="flex justify-center gap-2 mb-5">
+          <div class="dot w-2.5 h-2.5 rounded-full bg-indigo-500"></div>
+          <div class="dot w-2.5 h-2.5 rounded-full bg-indigo-500"></div>
+          <div class="dot w-2.5 h-2.5 rounded-full bg-indigo-500"></div>
+        </div>
+        <p id="loadingMsg" class="text-sm text-slate-500 font-medium">Starting...</p>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div id="vResults" class="hidden p-8">
+      <div class="flex items-center justify-between mb-6">
+        <div>
+          <h2 class="text-xl font-bold text-slate-800">Matched Jobs</h2>
+          <p id="resultsCaption" class="text-sm text-slate-400 mt-0.5"></p>
+        </div>
+        <button onclick="resetUI()"
+                class="text-xs text-slate-400 hover:text-slate-700 hover:bg-slate-100
+                       px-3 py-1.5 rounded-lg transition">
+          ← New search
+        </button>
+      </div>
+      <div id="jobGrid" class="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-4"></div>
+    </div>
+
+    <!-- Error -->
+    <div id="vError" class="hidden h-full flex items-center justify-center px-10">
+      <div class="text-center max-w-xs">
+        <div class="w-14 h-14 bg-red-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
+          <svg class="w-7 h-7 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+        </div>
+        <h2 class="font-bold text-slate-700 mb-2">Something went wrong</h2>
+        <p id="errMsg" class="text-sm text-slate-400 mb-4 leading-relaxed"></p>
+        <button onclick="resetUI()"
+                class="text-sm text-indigo-600 font-medium hover:underline">Try again →</button>
+      </div>
+    </div>
+
+  </main>
+</div><!-- /flex container -->
+
+<!-- ═══════════════════════════════ MODAL ════════════════════════════════════ -->
+<div id="modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+  <!-- backdrop -->
+  <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onclick="closeModal()"></div>
+
+  <!-- panel -->
+  <div class="relative z-10 w-full max-w-2xl bg-white rounded-2xl shadow-2xl
+              flex flex-col max-h-[88vh] overflow-hidden">
+
+    <!-- header -->
+    <div class="flex items-center gap-3 px-6 py-4 border-b border-slate-100 flex-shrink-0">
+      <div class="flex-1 min-w-0">
+        <h3 id="modalTitle" class="font-bold text-slate-800"></h3>
+        <p id="modalSub"   class="text-xs text-slate-400 mt-0.5 truncate"></p>
+      </div>
+      <!-- copy -->
+      <button id="copyBtn" onclick="copyModal(this)"
+              class="flex items-center gap-1.5 text-xs font-medium
+                     text-slate-600 bg-slate-100 hover:bg-slate-200
+                     px-3 py-1.5 rounded-lg transition-all flex-shrink-0">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2
+                   m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+        </svg>
+        <span id="copyLabel">Copy</span>
+      </button>
+      <!-- download -->
+      <button onclick="downloadModal()"
+              class="flex items-center gap-1.5 text-xs font-medium
+                     text-white bg-indigo-600 hover:bg-indigo-500
+                     px-3 py-1.5 rounded-lg transition flex-shrink-0">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1
+                   m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+        </svg>
+        Download
+      </button>
+      <!-- close -->
+      <button onclick="closeModal()"
+              class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600
+                     hover:bg-slate-100 transition flex-shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- body -->
+    <div class="overflow-y-auto p-6">
+      <pre id="modalBody"
+           class="bg-slate-50 border border-slate-100 rounded-xl p-5
+                  text-[13px] text-slate-700 leading-relaxed font-mono"></pre>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ SCRIPT ═══════════════════════════════════ -->
+<style>
+  /* Utility class used above via JS-generated strings */
+  .label-xs { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; display: block; }
+  /* source badge colours */
+  .badge-remoteok { background:#d1fae5; color:#065f46; }
+  .badge-arbeitnow { background:#e0f2fe; color:#0c4a6e; }
+  .badge-hn       { background:#fef3c7; color:#78350f; }
+  .badge-default  { background:#f1f5f9; color:#475569; }
+</style>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+const S = {
+  file:      null,   // File object
+  jobs:      [],     // array of job result objects
+  modalText: '',
+  modalFile: '',
+};
+
+// ── View IDs in order (all start hidden except first) ─────────────────────
+const VIEWS = ['vIdle', 'vLoading', 'vResults', 'vError'];
+
+function showView(id) {
+  VIEWS.forEach(v => document.getElementById(v).classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function resetUI() {
+  showView('vIdle');
+  document.getElementById('progressPanel').classList.add('hidden');
+  document.getElementById('progressList').innerHTML = '';
+  document.getElementById('findBtn').disabled = false;
+}
+
+// ── File handling ──────────────────────────────────────────────────────────
+function onDragOver(e) {
+  e.preventDefault();
+  document.getElementById('dropZone').classList.add('drop-active');
+}
+function onDragLeave() {
+  document.getElementById('dropZone').classList.remove('drop-active');
+}
+function onDrop(e) {
+  e.preventDefault();
+  document.getElementById('dropZone').classList.remove('drop-active');
+  const f = e.dataTransfer.files[0];
+  if (f) applyFile(f);
+}
+function onFileChange(e) {
+  const f = e.target.files[0];
+  if (f) applyFile(f);
+}
+
+function applyFile(f) {
+  const ext = f.name.split('.').pop().toLowerCase();
+  if (!['pdf','docx','txt'].includes(ext)) {
+    toast('Unsupported format — use PDF, DOCX, or TXT.', 'error');
+    return;
+  }
+  S.file = f;
+  document.getElementById('selName').textContent = f.name;
+  document.getElementById('selMeta').textContent =
+    ext.toUpperCase() + ' · ' + (f.size / 1024).toFixed(0) + ' KB';
+  document.getElementById('dropDefault').classList.add('hidden');
+  document.getElementById('dropSelected').classList.remove('hidden');
+  document.getElementById('dropZone').classList.add('border-indigo-600');
+}
+
+// ── Progress log ───────────────────────────────────────────────────────────
+function addProgress(msg) {
+  const panel = document.getElementById('progressPanel');
+  const list  = document.getElementById('progressList');
+  panel.classList.remove('hidden');
+
+  // Mirror in the loading-state center text
+  document.getElementById('loadingMsg').textContent = msg;
+
+  // Cap at 7 visible lines
+  if (list.children.length >= 7) list.removeChild(list.firstChild);
+
+  const row = document.createElement('div');
+  row.className = 'flex items-start gap-2 text-[11px] text-slate-400 leading-relaxed';
+  row.innerHTML =
+    `<svg class="w-2.5 h-2.5 text-indigo-500 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 8 8">
+       <circle cx="4" cy="4" r="3"/>
+     </svg>
+     <span>${escHtml(msg)}</span>`;
+  list.appendChild(row);
+  list.scrollTop = list.scrollHeight;
+}
+
+// ── Search ─────────────────────────────────────────────────────────────────
+const _lastSearch = { location: null, jobs: null };
+
+async function startSearch() {
+  if (!S.file) { toast('Upload your resume first.', 'error'); return; }
+  const name = document.getElementById('nameInput').value.trim();
+  if (!name)  { toast('Enter your name.', 'error'); return; }
+
+  const location = document.getElementById('locationSelect').value;
+  const jobs     = document.getElementById('jobsSlider').value;
+  const force    = (location !== _lastSearch.location || jobs !== _lastSearch.jobs);
+  _lastSearch.location = location;
+  _lastSearch.jobs     = jobs;
+
+  document.getElementById('findBtn').disabled = true;
+  document.getElementById('progressList').innerHTML = '';
+  showView('vLoading');
+
+  const form = new FormData();
+  form.append('file', S.file);
+  form.append('name', name);
+  form.append('jobs', jobs);
+  form.append('location', location);
+  form.append('force', force ? 'true' : 'false');
+
+  try {
+    const res = await fetch('/upload', { method: 'POST', body: form });
+    if (!res.ok) throw new Error(`Server error ${res.status}`);
+    await consumeStream(res);
+  } catch (err) {
+    showErrorView(err.message || 'Unexpected network error');
+  }
+}
+
+async function consumeStream(res) {
+  const reader = res.body.getReader();
+  const dec    = new TextDecoder();
+  let buf = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+
+    let i;
+    while ((i = buf.indexOf('\n\n')) !== -1) {
+      const chunk = buf.slice(0, i);
+      buf = buf.slice(i + 2);
+      if (chunk.startsWith('data: ')) {
+        try { dispatch(JSON.parse(chunk.slice(6))); }
+        catch { /* skip malformed line */ }
+      }
+    }
+  }
+}
+
+function dispatch(evt) {
+  if      (evt.type === 'status') addProgress(evt.message);
+  else if (evt.type === 'result') renderResults(evt.jobs);
+  else if (evt.type === 'error')  showErrorView(evt.message);
+}
+
+// ── Results ────────────────────────────────────────────────────────────────
+const BADGE = {
+  'RemoteOK': 'badge-remoteok',
+  'Arbeitnow': 'badge-arbeitnow',
+  'HN Hiring': 'badge-hn',
+};
+
+function renderResults(jobs) {
+  S.jobs = jobs;
+  refreshQuota();
+  document.getElementById('findBtn').disabled = false;
+  document.getElementById('resultsCaption').textContent =
+    `${jobs.length} job${jobs.length !== 1 ? 's' : ''} matched and tailored for you`;
+
+  const grid = document.getElementById('jobGrid');
+  grid.innerHTML = '';
+
+  jobs.forEach((job, idx) => {
+    const card = makeCard(job, idx);
+    grid.appendChild(card);
+  });
+
+  showView('vResults');
+}
+
+function makeCard(job, idx) {
+  const el = document.createElement('div');
+  el.className = 'card-in bg-white rounded-2xl border border-slate-200 p-5 flex flex-col gap-3 ' +
+                 'hover:shadow-md hover:border-slate-300 transition-all';
+  el.style.animationDelay = `${idx * 55}ms`;
+
+  const badgeCls  = BADGE[job.source] || 'badge-default';
+  const scoreCls  = job.score >= 8 ? 'text-emerald-600' :
+                    job.score >= 6 ? 'text-amber-500' : 'text-slate-400';
+  const tagsHtml  = (job.tags || []).slice(0, 5).map(t =>
+    `<span class="inline-block bg-slate-100 text-slate-500 text-[10px]
+                  font-medium px-2 py-0.5 rounded-full">${escHtml(t)}</span>`
+  ).join('');
+
+  el.innerHTML = `
+    <!-- top row: title + external link -->
+    <div class="flex items-start gap-2">
+      <div class="flex-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${badgeCls}">${escHtml(job.source)}</span>
+          <span class="text-[11px] font-bold ${scoreCls}">${job.score}/10</span>
+        </div>
+        <h3 class="font-bold text-slate-900 text-[15px] leading-snug">${escHtml(job.title)}</h3>
+        <p class="text-sm text-slate-500 mt-0.5">${escHtml(job.company)}</p>
+      </div>
+      ${job.url ? `
+      <a href="${escHtml(job.url)}" target="_blank" rel="noopener noreferrer"
+         title="Open job posting"
+         class="flex-shrink-0 p-1.5 rounded-lg text-slate-400
+                hover:text-indigo-600 hover:bg-indigo-50 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4
+                   M14 4h6m0 0v6m0-6L10 14"/>
+        </svg>
+      </a>` : ''}
+    </div>
+
+    <!-- location -->
+    <div class="flex items-center gap-1.5 text-xs text-slate-400">
+      <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243
+                 a8 8 0 1111.314 0z"/>
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+      </svg>
+      ${escHtml(job.location)}
+    </div>
+
+    ${job.salary ? `
+    <div class="flex items-center gap-1.5 text-xs text-emerald-600 font-semibold">
+      <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2
+                 m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1
+                 c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+      </svg>
+      ${escHtml(job.salary)}
+    </div>` : ''}
+
+    ${tagsHtml ? `<div class="flex flex-wrap gap-1">${tagsHtml}</div>` : ''}
+
+    ${job.rationale ? `
+    <p class="text-xs text-slate-500 italic leading-relaxed
+              pl-3 border-l-2 border-indigo-200">${escHtml(job.rationale)}</p>` : ''}
+
+    <!-- action buttons -->
+    <div class="mt-auto pt-3 border-t border-slate-100 flex gap-2">
+      <button onclick="openModal('resume',${idx})"
+              class="flex-1 flex items-center justify-center gap-1.5
+                     text-xs font-semibold bg-slate-100 hover:bg-slate-200
+                     text-slate-700 py-2 rounded-xl transition">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586
+                   a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+        Tailored Resume
+      </button>
+      <button onclick="openModal('email',${idx})"
+              class="flex-1 flex items-center justify-center gap-1.5
+                     text-xs font-semibold bg-indigo-50 hover:bg-indigo-100
+                     text-indigo-700 py-2 rounded-xl transition">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8
+                   M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5
+                   a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+        </svg>
+        Email Draft
+      </button>
+    </div>
+  `;
+  return el;
+}
+
+// ── Modal ──────────────────────────────────────────────────────────────────
+function openModal(type, idx) {
+  const job = S.jobs[idx];
+  if (!job) return;
+
+  const isResume = type === 'resume';
+  S.modalText = isResume ? job.tailored_resume : job.email;
+  S.modalFile = (isResume ? 'resume_' : 'email_') +
+                sanitize(job.company) + '_' + sanitize(job.title) + '.txt';
+
+  document.getElementById('modalTitle').textContent = isResume ? 'Tailored Resume' : 'Email Draft';
+  document.getElementById('modalSub').textContent   = `${job.company} — ${job.title}`;
+  document.getElementById('modalBody').textContent  = S.modalText;
+  resetCopyBtn();
+
+  document.getElementById('modal').classList.remove('hidden');
+  document.body.classList.add('overflow-hidden');
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.add('hidden');
+  document.body.classList.remove('overflow-hidden');
+}
+
+function resetCopyBtn() {
+  const btn = document.getElementById('copyBtn');
+  btn.classList.remove('bg-green-100','text-green-700');
+  btn.classList.add('bg-slate-100','text-slate-600');
+  document.getElementById('copyLabel').textContent = 'Copy';
+}
+
+async function copyModal(btn) {
+  try {
+    await navigator.clipboard.writeText(S.modalText);
+    btn.classList.remove('bg-slate-100','text-slate-600');
+    btn.classList.add('bg-green-100','text-green-700');
+    document.getElementById('copyLabel').textContent = 'Copied!';
+    setTimeout(resetCopyBtn, 2000);
+  } catch {
+    toast('Could not access clipboard.', 'error');
+  }
+}
+
+function downloadModal() {
+  const blob = new Blob([S.modalText], { type: 'text/plain;charset=utf-8' });
+  const url  = URL.createObjectURL(blob);
+  Object.assign(document.createElement('a'), { href: url, download: S.modalFile }).click();
+  URL.revokeObjectURL(url);
+}
+
+// ── Error view ─────────────────────────────────────────────────────────────
+function showErrorView(msg) {
+  document.getElementById('findBtn').disabled = false;
+  document.getElementById('errMsg').textContent = msg;
+  showView('vError');
+}
+
+// ── Toast ──────────────────────────────────────────────────────────────────
+function toast(msg, kind = 'info') {
+  const el = document.createElement('div');
+  el.className = 'fixed bottom-5 right-5 z-[200] px-4 py-3 rounded-xl text-sm font-medium shadow-lg ' +
+                 (kind === 'error' ? 'bg-red-600 text-white' : 'bg-slate-800 text-white');
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => {
+    el.classList.add('toast-exit');
+    setTimeout(() => el.remove(), 350);
+  }, 2800);
+}
+
+// ── Utilities ──────────────────────────────────────────────────────────────
+function escHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+function sanitize(s) {
+  return String(s ?? '').replace(/[^\w\-]/g,'_').replace(/^_+|_+$/g,'').slice(0,50);
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+// ── Quota ──────────────────────────────────────────────────────────────────
+async function refreshQuota() {
+  try {
+    const q = await fetch('/quota').then(r => r.json());
+    const bar  = document.getElementById('quotaBar');
+    const text = document.getElementById('quotaText');
+    const pct  = Math.min(100, q.pct_used);
+    bar.style.width = pct + '%';
+    bar.className = 'h-1.5 rounded-full transition-all ' +
+      (pct >= 80 ? 'bg-red-500' : pct >= 50 ? 'bg-amber-500' : 'bg-indigo-500');
+    const left = q.searches_left;
+    text.textContent = `~${left} search${left !== 1 ? 'es' : ''} left · resets in ${q.resets_in}`;
+    text.className = 'text-[10px] ' + (pct >= 80 ? 'text-red-400' : 'text-slate-400');
+  } catch { /* server not ready */ }
+}
+
+refreshQuota();
+</script>
+</body>
+</html>
